@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import styles from "./dashboard.module.css";
 import CreateEqubModal from "@/components/CreateEqubModal";
+import EditEqubModal from "@/components/EditEqubModal";
+import NavigationDrawer from "@/components/dashboard/NavigationDrawer";
 import { Equb } from "@/types/equb";
+import { Menu } from "lucide-react";
 
 export default function DashboardPage() {
   const { user, loading: authLoading, logout } = useAuth();
@@ -15,6 +18,8 @@ export default function DashboardPage() {
   const [equbs, setEqubs] = useState<Equb[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingEqub, setEditingEqub] = useState<Equb | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -33,11 +38,20 @@ export default function DashboardPage() {
       // If 'myEqubs', pass userId to fetch user's equbs
       // If 'explore', fetch all public equbs
       const url = activeTab === 'myEqubs' 
-        ? `http://localhost:3002/api/equbs?userId=${user?.uid}`
-        : `http://localhost:3002/api/equbs`;
+        ? `http://192.168.0.100:3002/api/equbs?userId=${user?.uid}`
+        : `http://192.168.0.100:3002/api/equbs`;
         
       const res = await fetch(url);
-      const data = await res.json();
+      let data = await res.json();
+      
+      // Don't show equbs the user already created or joined in the "Explore" tab
+      if (activeTab === 'explore' && user) {
+        data = data.filter((equb: Equb) => 
+          equb.creatorId !== user.uid && 
+          !equb.members?.some(m => m.id === user.uid)
+        );
+      }
+      
       setEqubs(data);
     } catch (error) {
       console.error("Failed to fetch Equbs", error);
@@ -54,6 +68,29 @@ export default function DashboardPage() {
     }
   };
 
+  const handleEqubUpdated = (updatedEqub: Equb) => {
+    setEqubs(equbs.map(eq => eq.id === updatedEqub.id ? updatedEqub : eq));
+  };
+
+  const handleDeleteEqub = async (equbId: string) => {
+    if (!confirm("Are you sure you want to delete this Equb? This action cannot be undone.")) return;
+    
+    try {
+      const res = await fetch(`http://192.168.0.100:3002/api/equbs/${equbId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setEqubs(equbs.filter(eq => eq.id !== equbId));
+      } else {
+        const data = await res.json();
+        alert(data.error || "Failed to delete Equb");
+      }
+    } catch (error) {
+      console.error("Failed to delete Equb", error);
+      alert("An error occurred while deleting the Equb");
+    }
+  };
+
   if (authLoading || !user) {
     return (
       <div className={styles.loaderContainer}>
@@ -67,7 +104,13 @@ export default function DashboardPage() {
       {/* Top Navigation Bar */}
       <header className={styles.header}>
         <div className={styles.headerContent}>
-          <div className={styles.logoContainer}>
+          <div className={styles.logoContainer} style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <button 
+              onClick={() => setIsDrawerOpen(true)}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1e293b' }}
+            >
+              <Menu size={24} />
+            </button>
             <div className={styles.logoBox}>E</div>
             <h1 className={styles.logoText}>Equb Digital</h1>
           </div>
@@ -176,7 +219,31 @@ export default function DashboardPage() {
                   </div>
 
                   {(isMember || isCreator) ? (
-                    <button className={styles.viewBtn}>View Dashboard</button>
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+                      <button 
+                        className={styles.viewBtn}
+                        style={{ flex: 1 }}
+                        onClick={() => router.push(`/dashboard/${equb.id}`)}
+                      >
+                        View Dashboard
+                      </button>
+                      {isCreator && equb.status === 'pending' && (
+                        <>
+                          <button 
+                            style={{ padding: '0.5rem 1rem', background: '#f1f5f9', color: '#334155', border: 'none', borderRadius: '0.375rem', cursor: 'pointer', fontWeight: 500 }}
+                            onClick={() => setEditingEqub(equb)}
+                          >
+                            Edit
+                          </button>
+                          <button 
+                            style={{ padding: '0.5rem 1rem', background: '#fee2e2', color: '#b91c1c', border: 'none', borderRadius: '0.375rem', cursor: 'pointer', fontWeight: 500 }}
+                            onClick={() => handleDeleteEqub(equb.id)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   ) : (
                     <button className={styles.joinBtn}>Join Equb</button>
                   )}
@@ -193,6 +260,20 @@ export default function DashboardPage() {
         onClose={() => setIsCreateModalOpen(false)} 
         userId={user.uid}
         onSuccess={handleEqubCreated}
+      />
+
+      {/* Edit Modal */}
+      <EditEqubModal 
+        isOpen={editingEqub !== null}
+        onClose={() => setEditingEqub(null)}
+        equb={editingEqub}
+        onSuccess={handleEqubUpdated}
+      />
+
+      {/* Navigation Drawer */}
+      <NavigationDrawer 
+        isOpen={isDrawerOpen} 
+        onClose={() => setIsDrawerOpen(false)} 
       />
     </div>
   );

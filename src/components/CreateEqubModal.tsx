@@ -43,7 +43,7 @@ export default function CreateEqubModal({ isOpen, onClose, userId, onSuccess }: 
     setError(null);
 
     try {
-      const res = await fetch("http://localhost:3002/api/equbs", {
+      const res = await fetch("http://192.168.0.100:3002/api/equbs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
